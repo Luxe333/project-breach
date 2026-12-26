@@ -51,7 +51,7 @@ You need Windows, Unreal Engine 5.9 with Templates and Feature Packs, a Visual S
 
 ## Licence
 
-The code and the assets in this repository are under the [MIT licence](LICENSE).
+The code and the assets in this repository are under the [GNU General Public License, version 3](LICENSE), with an [extra permission for Unreal Engine](LICENSE-EXCEPTION.md). In short: you can use, change and share them, also for money, but if you share a version of your own, you have to share its source code under the same licence. The extra permission lets you combine them with Unreal Engine, which isn't under the GPL.
 
 That doesn't cover Unreal Engine or Epic Games' template assets, which stay under the Unreal Engine EULA. The game uses Epic's mannequin and its animations. They aren't in this repository, and neither are the characters built from them.
 
