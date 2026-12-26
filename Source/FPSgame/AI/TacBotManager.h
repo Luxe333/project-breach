@@ -1,0 +1,143 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Core/TacTypes.h"
+#include "GameFramework/Actor.h"
+#include "TacBotManager.generated.h"
+
+class ATacBotController;
+class ATacCharacter;
+class ATacGameMode;
+class ATacObjectiveSite;
+class ATacPlayerState;
+class UArrowComponent;
+
+UENUM(BlueprintType)
+enum class ETacPointRole : uint8
+{
+	/** Position from which a defender watches an approach. The arrow is the direction to watch. */
+	Hold,
+	/** Waypoint of an attack lane. Picking different ones spreads attackers over the map. */
+	Route,
+	/** Position from which attackers protect a seated Core. */
+	Guard,
+	/** Where smoke helps attackers to enter the site. */
+	SmokeTarget,
+	/** Narrow passage towards a site. Defenders deny it with utility. */
+	Choke
+};
+
+/** Designer-placed hint for bots. The navigation mesh answers "how", these points answer "where". */
+UCLASS()
+class FPSGAME_API ATacTacticalPoint : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ATacTacticalPoint();
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bot")
+	ETacPointRole PointRole = ETacPointRole::Hold;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bot")
+	FName SiteId = TEXT("C");
+
+private:
+	UPROPERTY(VisibleAnywhere, Category = "Bot")
+	TObjectPtr<UArrowComponent> Arrow;
+};
+
+/** Human-like limits of a bot. */
+USTRUCT(BlueprintType)
+struct FTacBotSkill
+{
+	GENERATED_BODY()
+
+	/** Seconds between seeing an enemy and acting on it. */
+	UPROPERTY(EditAnywhere, Category = "Bot")
+	float ReactionTime = 0.38f;
+
+	/** Maximum turn rate while aiming, degrees per second. */
+	UPROPERTY(EditAnywhere, Category = "Bot")
+	float AimSpeed = 260.f;
+
+	/** Aim error in degrees when a target is first engaged. Shrinks while tracking it. */
+	UPROPERTY(EditAnywhere, Category = "Bot")
+	float AimError = 3.2f;
+
+	/** Share of engagements aimed at the head. */
+	UPROPERTY(EditAnywhere, Category = "Bot")
+	float HeadshotChance = 0.25f;
+
+	/** Share of recoil the bot compensates. */
+	UPROPERTY(EditAnywhere, Category = "Bot")
+	float RecoilControl = 0.6f;
+
+	/** Factor on reaction time and aim error of a bot that was already holding the angle its target walked into. */
+	UPROPERTY(EditAnywhere, Category = "Bot")
+	float HeldAngleFactor = 0.6f;
+};
+
+/** Fills teams with bots and coordinates them: round plan, noise, shared sightings. Server only. */
+UCLASS()
+class FPSGAME_API UTacBotManager : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UTacBotManager();
+
+	/** Players per team that bots fill up to. 0 = no bots. */
+	void SetFillTarget(int32 PerTeam) { FillTarget = FMath::Max(0, PerTeam); }
+	void SetSkillLevel(int32 Level);
+	const FTacBotSkill& GetSkill() const { return Skill; }
+
+	/** Adds or removes bots until every team has the right size. Humans always take precedence. */
+	void BalanceTeams();
+
+	//~ Round events
+	void OnRoundPrepared();
+	void OnRoundLive();
+	void OnCoreSeated(FName SiteId);
+	void OnCharacterKilled(const ATacCharacter& Victim, const ATacPlayerState* Killer);
+
+	/** Something audible happened. Bots of the other team within Radius will look into it. */
+	void ReportNoise(const ATacCharacter& Source, float Radius);
+
+	/** A bot sees an enemy: share it with the team, as players would over voice. */
+	void ReportSighting(ETacTeam SpottedBy, const ATacCharacter& Enemy);
+
+	//~ Shared plan
+	ATacObjectiveSite* GetAttackTarget() const { return AttackTarget.Get(); }
+	const TArray<TObjectPtr<ATacObjectiveSite>>& GetSites() const { return Sites; }
+
+	/** Unclaimed point of a role near a site. Null if the map has none. */
+	ATacTacticalPoint* ClaimPoint(ETacPointRole Role, FName SiteId, const ATacBotController& ClaimedBy);
+	ATacTacticalPoint* FindRandomPoint(ETacPointRole Role, FName SiteId) const;
+
+	TArray<ATacBotController*> GetBots(ETacTeam Team) const;
+
+private:
+	ATacGameMode* GetGameMode() const;
+	void AddBot(ETacTeam Team);
+	bool RemoveBot(ETacTeam Team);
+	void CacheMap();
+	void PlanLurkers(const TArray<ATacBotController*>& Attackers);
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ATacBotController>> Bots;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ATacObjectiveSite>> Sites;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<ATacTacticalPoint>> Points;
+
+	TMap<TWeakObjectPtr<ATacTacticalPoint>, TWeakObjectPtr<const ATacBotController>> Claims;
+	TWeakObjectPtr<ATacObjectiveSite> AttackTarget;
+	FTacBotSkill Skill;
+	int32 FillTarget = 0;
+	int32 NextName = 0;
+	bool bMapCached = false;
+};

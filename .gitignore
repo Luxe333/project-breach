@@ -1,0 +1,40 @@
+# Made by Unreal Engine and Visual Studio, and rebuilt when needed
+Binaries/
+Build/**/FileOpenOrder/
+Builds/
+DerivedDataCache/
+Intermediate/
+Packaged/
+Saved/
+.vs/
+*.sln
+*.slnx
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Settings for this computer only
+.claude/
+.mcp.json
+.env*
+
+# Epic's template assets. Their licence doesn't allow sharing them publicly: Tools/Get-EpicContent.ps1 copies them from the engine
+/Content/Characters/
+/Content/FirstPerson/
+/Content/Input/
+/Content/LevelPrototyping/
+/Content/__ExternalActors__/
+/Content/__ExternalObjects__/
+
+# Made from Epic's mannequin by Tools/BuildContent.ps1 characters
+/Content/Tac/Art/Characters/
+
+# Working notes
+/MASTER_PROMPT.txt
+/Docs/Backup/
