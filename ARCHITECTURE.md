@@ -166,7 +166,12 @@ HUD elements get an `FTacHudContext` once per frame and only touch widgets whose
 
 `ATacBotController` plays through the public interface of a character: same triggers, same movement, same shop. It
 knows only what it has seen (view cone, line of sight, smoke, blindness) or heard. `UTacBotManager` assigns sites, sends
-lurkers, shares sightings. `ATacTacticalPoint` actors in the map give it positions to hold, routes and smoke targets.
+lurkers, shares sightings. `FTacTeamMemory` holds what a team has really seen: defenders rotate on that, never on where
+attackers are. When somebody dies, the team learns where it happened, not where the killer stands.
+
+`ATacTacticalPoint` actors in the map give bots positions to hold, routes, smoke targets and choke points. Attackers throw
+smoke, flash and frag on their way in. Defenders throw at the choke point a noise comes from, or at the noise itself. A
+throw that is not possible uses nothing up, and nobody throws a damaging item next to a team-mate.
 
 Difficulty changes reaction time, aim speed, aim error, share of headshots and recoil control. Bots never cheat with
 information or damage.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AI/TacTeamMemory.h"
 #include "Components/ActorComponent.h"
 #include "Core/TacTypes.h"
 #include "GameFramework/Actor.h"
@@ -105,7 +106,9 @@ public:
 	/** Something audible happened. Bots of the other team within Radius will look into it. */
 	void ReportNoise(const ATacCharacter& Source, float Radius);
 
-	/** A bot sees an enemy: share it with the team, as players would over voice. */
+	/** A bot has an enemy in view. Called for as long as it does, and only for what the bot really sees. */
+	void NoteContact(ETacTeam SeenBy, const ATacCharacter& Enemy);
+	/** A bot engages a new enemy: share it with the team, as players would over voice. */
 	void ReportSighting(ETacTeam SpottedBy, const ATacCharacter& Enemy);
 
 	//~ Shared plan
@@ -115,6 +118,8 @@ public:
 	/** Unclaimed point of a role near a site. Null if the map has none. */
 	ATacTacticalPoint* ClaimPoint(ETacPointRole Role, FName SiteId, const ATacBotController& ClaimedBy);
 	ATacTacticalPoint* FindRandomPoint(ETacPointRole Role, FName SiteId) const;
+	/** Closest point of a role within MaxDistance of a location. Null if there is none. */
+	const ATacTacticalPoint* FindNearestPoint(ETacPointRole Role, FName SiteId, const FVector& Location, double MaxDistance) const;
 
 	TArray<ATacBotController*> GetBots(ETacTeam Team) const;
 
@@ -124,6 +129,8 @@ private:
 	bool RemoveBot(ETacTeam Team);
 	void CacheMap();
 	void PlanLurkers(const TArray<ATacBotController*>& Attackers);
+	/** Defenders shift towards a site where the team knows of several attackers. */
+	void ConsiderRotations(ETacTeam Defenders, const FVector& AttackerLocation);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ATacBotController>> Bots;
@@ -136,6 +143,8 @@ private:
 
 	TMap<TWeakObjectPtr<ATacTacticalPoint>, TWeakObjectPtr<const ATacBotController>> Claims;
 	TWeakObjectPtr<ATacObjectiveSite> AttackTarget;
+	/** What each team has seen of the other one this round. */
+	TMap<ETacTeam, FTacTeamMemory> Memories;
 	FTacBotSkill Skill;
 	int32 FillTarget = 0;
 	int32 NextName = 0;

@@ -94,7 +94,14 @@ private:
 	bool BuyFirearm(std::initializer_list<ETacItemCategory> Categories, int32 Budget);
 	bool BuyGear(ETacGearType Type);
 	bool BuyUtility(TSubclassOf<ATacThrownProjectile> Type);
+	/** Starts a throw. False, and nothing is used up, if the bot has no such item, cannot reach the spot or would hurt its team. */
 	bool ThrowAt(TSubclassOf<ATacThrownProjectile> Type, const FVector& Location);
+	/** Opens the assigned site for the team with whatever the bot carries. */
+	bool ThrowOnSite();
+	/** Stops attackers at a spot, given at body height. */
+	bool ThrowToDeny(const FVector& Spot);
+	bool IsThrowDistance(const FVector& Spot) const;
+	bool IsTeammateNear(const FVector& Spot, double Radius) const;
 	void UpdateThrow();
 
 	TWeakObjectPtr<ATacObjectiveSite> AssignedSite;
@@ -140,7 +147,8 @@ private:
 	TWeakObjectPtr<class ATacThrowable> ThrowItem;
 	FRotator ThrowAim = FRotator::ZeroRotator;
 	double ThrowTime = 0.0;
-	bool bUtilityUsed = false;
+	/** Earliest moment for another throw. Leaves time to put the weapon back up in between. */
+	double NextUtilityTime = 0.0;
 
 	double BlindUntil = 0.0;
 	double NextThink = 0.0;

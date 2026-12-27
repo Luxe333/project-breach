@@ -189,6 +189,7 @@ void UTacBotManager::OnRoundPrepared()
 {
 	CacheMap();
 	Claims.Reset();
+	Memories.Reset();
 	AttackTarget = Sites.Num() > 0 ? Sites[FMath::RandRange(0, Sites.Num() - 1)].Get() : nullptr;
 
 	const ATacGameState* State = GetGameMode()->GetTacGameState();
@@ -259,14 +260,20 @@ void UTacBotManager::OnCoreSeated(FName SiteId)
 
 void UTacBotManager::OnCharacterKilled(const ATacCharacter& Victim, const ATacPlayerState* Killer)
 {
-	// Team-mates learn roughly where it happened.
-	const ATacCharacter* KillerCharacter = Killer ? Killer->GetTacCharacter() : nullptr;
+	for (TPair<ETacTeam, FTacTeamMemory>& Memory : Memories)
+	{
+		Memory.Value.Forget(&Victim);
+	}
+
+	// Team-mates learn roughly where it happened. Where the shot came from is known only to whoever saw the shooter,
+	// and that is shared by ReportSighting.
+	if (!Killer || Killer->GetTeam() == Victim.GetTeam())
+	{
+		return;
+	}
 	for (ATacBotController* Bot : GetBots(Victim.GetTeam()))
 	{
-		if (KillerCharacter)
-		{
-			Bot->HearNoise(KillerCharacter->GetActorLocation(), true);
-		}
+		Bot->HearNoise(Victim.GetActorLocation(), true);
 	}
 }
 
@@ -288,27 +295,32 @@ void UTacBotManager::ReportSighting(ETacTeam SpottedBy, const ATacCharacter& Ene
 	{
 		Bot->HearNoise(Enemy.GetActorLocation(), true);
 	}
+}
 
-	// Defenders shift towards a site where several attackers were seen.
-	if (Enemy.GetSide() != ETacSide::Attack)
+void UTacBotManager::NoteContact(ETacTeam SeenBy, const ATacCharacter& Enemy)
+{
+	const bool bNews = Memories.FindOrAdd(SeenBy).Note(&Enemy, Enemy.GetActorLocation(), GetWorld()->GetTimeSeconds());
+	if (bNews && Enemy.GetSide() == ETacSide::Attack)
 	{
-		return;
+		ConsiderRotations(SeenBy, Enemy.GetActorLocation());
 	}
+}
+
+void UTacBotManager::ConsiderRotations(ETacTeam Defenders, const FVector& AttackerLocation)
+{
+	const FTacTeamMemory& Memory = Memories.FindOrAdd(Defenders);
 	for (ATacObjectiveSite* Site : Sites)
 	{
-		if (FVector::DistSquared(Site->GetActorLocation(), Enemy.GetActorLocation()) > FMath::Square(2200.0))
+		if (FVector::DistSquared(Site->GetActorLocation(), AttackerLocation) > FMath::Square(2200.0))
 		{
 			continue;
 		}
-		int32 Nearby = 0;
-		for (TActorIterator<ATacCharacter> It(GetWorld()); It; ++It)
+		// Only attackers the team has seen count. One alone may be a fake.
+		const int32 Known = Memory.CountNear(Site->GetActorLocation(), 2500.0, GetWorld()->GetTimeSeconds());
+		if (Known >= 2)
 		{
-			Nearby += It->IsAlive() && It->GetSide() == ETacSide::Attack
-				&& FVector::DistSquared(Site->GetActorLocation(), It->GetActorLocation()) < FMath::Square(2500.0) ? 1 : 0;
-		}
-		if (Nearby >= 2)
-		{
-			for (ATacBotController* Defender : GetBots(SpottedBy))
+			UE_LOG(LogTacBot, Verbose, TEXT("Defenders know of %d attackers at site %s"), Known, *Site->GetSiteId().ToString());
+			for (ATacBotController* Defender : GetBots(Defenders))
 			{
 				Defender->ConsiderRotation(*Site);
 			}
@@ -355,4 +367,20 @@ ATacTacticalPoint* UTacBotManager::FindRandomPoint(ETacPointRole Role, FName Sit
 		}
 	}
 	return Matches.Num() > 0 ? Matches[FMath::RandRange(0, Matches.Num() - 1)] : nullptr;
+}
+
+const ATacTacticalPoint* UTacBotManager::FindNearestPoint(ETacPointRole Role, FName SiteId, const FVector& Location, double MaxDistance) const
+{
+	const ATacTacticalPoint* Nearest = nullptr;
+	double NearestSquared = FMath::Square(MaxDistance);
+	for (const ATacTacticalPoint* Point : Points)
+	{
+		const double DistanceSquared = Point ? FVector::DistSquared(Point->GetActorLocation(), Location) : 0.0;
+		if (Point && Point->PointRole == Role && Point->SiteId == SiteId && DistanceSquared < NearestSquared)
+		{
+			NearestSquared = DistanceSquared;
+			Nearest = Point;
+		}
+	}
+	return Nearest;
 }

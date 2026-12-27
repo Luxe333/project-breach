@@ -122,3 +122,16 @@ Fixed on the way: weapons of survivors were never destroyed when their body was 
 Limitations: coins and finishes are stored in `Saved/Profile/Locker.json` with no backend, so the owner can edit them, and a server cannot verify that a client owns the finishes it reports. Bots never use the knife.
 
 Packaged build: `Builds\Development` rebuilt with all of the above (BUILD SUCCESSFUL, 4 min). Checked in the package: inventory, case opening through to equipping, radial dial, knife finish and inspect.
+
+## Bot knowledge and utility (2026-12-27)
+
+| Change | State | Verified by |
+|---|---|---|
+| Defenders rotate only on attackers their team has seen (`FTacTeamMemory`), and a death no longer reveals the killer's position | verified | unit test `Bots.TeamMemory`; rotations in bot matches |
+| Bots use every throwable they carry, attackers also the frag | verified | bot matches: 6.4 throws per round instead of 3.6 |
+| Defenders deny the choke point a noise comes from | verified | bot matches: all six points of Industrial Divide used |
+| A throw that is not possible no longer uses up the attempt | verified | bot matches: throws are repeated after an interruption |
+| Tests | 30/30 pass | new: Bots.TeamMemory; Content.Maps also asks for choke points |
+
+Balance with regular bots, measured the same way before and after: attack won 75 % of 194 rounds before and 61 % of 251
+rounds after. The 48 % further up is older and no longer holds. Attackers still win too often.

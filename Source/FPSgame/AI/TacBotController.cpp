@@ -36,6 +36,10 @@ namespace
 	const double SightConeCos = FMath::Cos(FMath::DegreesToRadians(62.0));
 	constexpr double SurpriseRange = 220.0;		// Bumping into somebody is noticed without looking.
 	constexpr double TargetMemory = 2.5;
+	constexpr double MinThrowDistance = 900.0;
+	constexpr double MaxThrowDistance = 2600.0;
+	constexpr double ChokeReach = 1000.0;		// Noise this close to a narrow passage is taken as coming through it.
+	constexpr double UtilityInterval = 1.5;
 
 	/** Pitch that hits a target with a fixed launch speed (flat trajectory). Returns false if out of range. */
 	bool SolveThrowPitch(double Speed, double Gravity, double Horizontal, double Vertical, double& OutPitchDegrees)
@@ -125,7 +129,7 @@ void ATacBotController::OnRoundPrepared()
 	HoldPoint = nullptr;
 	RoutePoint = nullptr;
 	bRouteDone = false;
-	bUtilityUsed = false;
+	NextUtilityTime = 0.0;
 	LurkUntil = 0.f;
 	if (IsDeployed())
 	{
@@ -293,6 +297,10 @@ void ATacBotController::UpdateSenses()
 		if (!Other->IsAlive() || Self->IsFriendly(Other) || !CanSee(*Other))
 		{
 			continue;
+		}
+		if (UTacBotManager* Manager = GetManager())
+		{
+			Manager->NoteContact(Self->GetTeam(), *Other);
 		}
 		// Closest first, but stay on the current target unless another one is clearly more urgent.
 		double Score = FVector::Dist(Self->GetActorLocation(), Other->GetActorLocation());
@@ -510,15 +518,9 @@ void ATacBotController::ThinkAttack()
 	}
 
 	const double SiteDistance = FVector::Dist2D(Location, AssignedSite->GetActorLocation());
-	if (!bUtilityUsed && SiteDistance < 3000.0 && SiteDistance > 900.0)
+	if (GetNow() >= NextUtilityTime && SiteDistance < 3000.0 && SiteDistance > MinThrowDistance && ThrowOnSite())
 	{
-		bUtilityUsed = true;
-		const ATacTacticalPoint* SmokePoint = Manager->FindRandomPoint(ETacPointRole::SmokeTarget, AssignedSite->GetSiteId());
-		if ((SmokePoint && ThrowAt(ATacSmokeProjectile::StaticClass(), SmokePoint->GetActorLocation()))
-			|| ThrowAt(ATacFlashProjectile::StaticClass(), AssignedSite->GetActorLocation() + FVector(0., 0., 150.)))
-		{
-			return;
-		}
+		return;
 	}
 
 	if (bHasCore && AssignedSite->Contains(Location))
@@ -605,19 +607,18 @@ void ATacBotController::ThinkDefense()
 		return;
 	}
 
-	// Deny the approach that is making noise.
-	if (!bUtilityUsed && GetNow() < AlertUntil)
+	// Deny the approach that is making noise, at its narrowest place if the noise comes from one.
+	if (GetNow() >= NextUtilityTime && GetNow() < AlertUntil)
 	{
-		const double NoiseDistance = FVector::Dist(Location, TargetLastLocation);
-		if (NoiseDistance > 900.0 && NoiseDistance < 2600.0)
+		const ATacTacticalPoint* Choke = Manager->FindNearestPoint(ETacPointRole::Choke, AssignedSite->GetSiteId(), TargetLastLocation, ChokeReach);
+		if (Choke && ThrowToDeny(Choke->GetActorLocation()))
 		{
-			bUtilityUsed = true;
-			const FVector Spot = TargetLastLocation - FVector(0., 0., 60.);
-			if (ThrowAt(ATacIncendiaryProjectile::StaticClass(), Spot) || ThrowAt(ATacFragProjectile::StaticClass(), Spot)
-				|| ThrowAt(ATacFlashProjectile::StaticClass(), Spot + FVector(0., 0., 200.)))
-			{
-				return;
-			}
+			UE_LOG(LogTacBot, Verbose, TEXT("%s denies choke point %s"), *GetNameSafe(PlayerState), *Choke->GetName());
+			return;
+		}
+		if (ThrowToDeny(TargetLastLocation))
+		{
+			return;
 		}
 	}
 
@@ -910,6 +911,50 @@ void ATacBotController::UpdateCombat(float DeltaSeconds)
 // Utility
 // ---------------------------------------------------------------------------------------------------------------------
 
+bool ATacBotController::IsThrowDistance(const FVector& Spot) const
+{
+	const double Distance = FVector::Dist(GetPawn()->GetActorLocation(), Spot);
+	return Distance > MinThrowDistance && Distance < MaxThrowDistance;
+}
+
+bool ATacBotController::IsTeammateNear(const FVector& Spot, double Radius) const
+{
+	const ATacCharacter* Self = GetBotCharacter();
+	for (TActorIterator<ATacCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->IsAlive() && It->GetTeam() == Self->GetTeam() && FVector::DistSquared(It->GetActorLocation(), Spot) < FMath::Square(Radius))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool ATacBotController::ThrowOnSite()
+{
+	const FVector Site = AssignedSite->GetActorLocation();
+	const ATacTacticalPoint* SmokePoint = GetManager()->FindRandomPoint(ETacPointRole::SmokeTarget, AssignedSite->GetSiteId());
+	if ((SmokePoint && ThrowAt(ATacSmokeProjectile::StaticClass(), SmokePoint->GetActorLocation()))
+		|| ThrowAt(ATacFlashProjectile::StaticClass(), Site + FVector(0., 0., 150.)))
+	{
+		return true;
+	}
+	// A frag is worth more where somebody was just noticed than in the middle of the site.
+	const bool bKnowsBetter = GetNow() < AlertUntil && IsThrowDistance(TargetLastLocation);
+	return ThrowAt(ATacFragProjectile::StaticClass(), bKnowsBetter ? TargetLastLocation - FVector(0., 0., 60.) : Site);
+}
+
+bool ATacBotController::ThrowToDeny(const FVector& Spot)
+{
+	if (!IsThrowDistance(Spot))
+	{
+		return false;
+	}
+	const FVector Ground = Spot - FVector(0., 0., 60.);
+	return ThrowAt(ATacIncendiaryProjectile::StaticClass(), Ground) || ThrowAt(ATacFragProjectile::StaticClass(), Ground)
+		|| ThrowAt(ATacFlashProjectile::StaticClass(), Ground + FVector(0., 0., 200.));
+}
+
 bool ATacBotController::ThrowAt(TSubclassOf<ATacThrownProjectile> Type, const FVector& Location)
 {
 	ATacCharacter* Self = GetBotCharacter();
@@ -923,7 +968,12 @@ bool ATacBotController::ThrowAt(TSubclassOf<ATacThrownProjectile> Type, const FV
 			break;
 		}
 	}
-	if (!Item || bTargetVisible)
+	if (!Item || bTargetVisible || ThrowItem.IsValid())
+	{
+		return false;
+	}
+	const UTacThrowableDefinition* Definition = Item->GetThrowable();
+	if (Definition->EffectDamage > 0.f && IsTeammateNear(Location, Definition->EffectRadius))
 	{
 		return false;
 	}
@@ -931,7 +981,7 @@ bool ATacBotController::ThrowAt(TSubclassOf<ATacThrownProjectile> Type, const FV
 	const FVector Eye = Self->GetShotOrigin();
 	const FVector Delta = Location - Eye;
 	double Pitch = 0.0;
-	if (!SolveThrowPitch(Item->GetThrowable()->ThrowSpeed, -GetWorld()->GetGravityZ(), Delta.Size2D(), Delta.Z, Pitch))
+	if (!SolveThrowPitch(Definition->ThrowSpeed, -GetWorld()->GetGravityZ(), Delta.Size2D(), Delta.Z, Pitch))
 	{
 		return false;
 	}
@@ -940,7 +990,9 @@ bool ATacBotController::ThrowAt(TSubclassOf<ATacThrownProjectile> Type, const FV
 	Task = ETask::Idle;
 	ThrowItem = Item;
 	ThrowAim = FRotator(Pitch - 7.0, Delta.Rotation().Yaw, 0.0);	// ComputeThrow adds the same loft back.
-	ThrowTime = GetNow() + Item->GetDefinition()->EquipTime + 0.35;
+	ThrowTime = GetNow() + Definition->EquipTime + 0.35;
+	NextUtilityTime = ThrowTime + UtilityInterval;
+	UE_LOG(LogTacBot, Verbose, TEXT("%s throws %s"), *GetNameSafe(PlayerState), *GetNameSafe(Definition));
 	Self->GetInventory()->EquipWeapon(Item);
 	return true;
 }

@@ -324,7 +324,7 @@ bool FTacMapTest::RunTest(const FString& Parameters)
 		{
 			TestFalse(Name + TEXT(" site ids are unique"), SiteIds.Contains(Site->GetSiteId()));
 			SiteIds.Add(Site->GetSiteId());
-			for (const ETacPointRole Role : { ETacPointRole::Hold, ETacPointRole::Route, ETacPointRole::Guard, ETacPointRole::SmokeTarget })
+			for (const ETacPointRole Role : { ETacPointRole::Hold, ETacPointRole::Route, ETacPointRole::Guard, ETacPointRole::SmokeTarget, ETacPointRole::Choke })
 			{
 				const int32 Count = Points.FilterByPredicate([Site, Role](const ATacTacticalPoint* Point) { return Point->SiteId == Site->GetSiteId() && Point->PointRole == Role; }).Num();
 				TestTrue(FString::Printf(TEXT("%s site %s has points of role %d"), *Name, *Site->GetSiteId().ToString(), static_cast<int32>(Role)), Count >= 2);
