@@ -15,5 +15,5 @@ $uat = Join-Path (Find-Engine) 'Engine\Build\BatchFiles\RunUAT.bat'
 # The maps to cook are listed in Config\DefaultGame.ini. Everything else is found through references.
 & $uat BuildCookRun "-project=$root\FPSgame.uproject" -noP4 -utf8output -unattended `
     -target=FPSgame -platform=Win64 "-clientconfig=$Config" `
-    -build -nocompileeditor -cook -stage -pak -iostore -compressed -package -archive "-archivedirectory=$Output"
+    -build -nocompileeditor -cook -stage -pak -iostore -compressed -prereqs -package -archive "-archivedirectory=$Output"
 exit $LASTEXITCODE

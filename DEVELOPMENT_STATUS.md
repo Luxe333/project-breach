@@ -1,6 +1,6 @@
 # Development status
 
-Project Breach 0.1.0, Unreal Engine 5.9.0. Last updated 17 December 2026.
+Project Breach 0.1.1, Unreal Engine 5.9.0. Last updated 28 December 2026.
 
 **The game is playable from start to finish**: main menu, matches against bots, private lobbies over the network, dedicated
 server, practice range, replays. Everything below marked "verified" was run, not assumed; how is stated next to it.
